@@ -1,0 +1,264 @@
+{
+  "project": {
+    "name": "Gerador de Artes n8n",
+    "description": "UI para administrar clientes e executar criação de card/carrossel via webhook",
+    "storage": {
+      "clientsKey": "art_clients_v1",
+      "webhookUrlKey": "art_webhook_url_v1"
+    }
+  },
+  "types": {
+    "artType": ["card", "carrossel"],
+    "actionType": ["adicionar", "concluir"]
+  },
+  "validation": {
+    "internalIdRegex": "^[a-z0-9_]+$",
+    "httpsUrlRegex": "^https://",
+    "rules": [
+      "ID interno obrigatório",
+      "ID interno único",
+      "ID interno deve conter apenas letras minúsculas, números e underscore",
+      "URLs, quando preenchidas, devem começar com https://",
+      "Webhook URL obrigatório e com https://"
+    ]
+  },
+  "clientEntity": {
+    "fields": [
+      {
+        "key": "id",
+        "label": "ID Interno",
+        "type": "text",
+        "required": true,
+        "placeholder": "cliente_exemplo"
+      },
+      {
+        "key": "displayName",
+        "label": "Nome de Exibição",
+        "type": "text",
+        "required": true,
+        "placeholder": "Cliente Exemplo"
+      },
+      {
+        "key": "card.sheetLink",
+        "label": "Link Planilha Card",
+        "type": "url",
+        "required": false,
+        "placeholder": "https://docs.google.com/..."
+      },
+      {
+        "key": "card.canvaTemplateLink",
+        "label": "Link Template Canva Card",
+        "type": "url",
+        "required": false,
+        "placeholder": "https://www.canva.com/..."
+      },
+      {
+        "key": "carousel.sheetLink",
+        "label": "Link Planilha Carrossel",
+        "type": "url",
+        "required": false,
+        "placeholder": "https://docs.google.com/..."
+      },
+      {
+        "key": "carousel.canvaTemplateLink",
+        "label": "Link Template Canva Carrossel",
+        "type": "url",
+        "required": false,
+        "placeholder": "https://www.canva.com/..."
+      },
+      {
+        "key": "notes",
+        "label": "Notas",
+        "type": "textarea",
+        "required": false,
+        "placeholder": "Observações internas"
+      }
+    ]
+  },
+  "screens": [
+    {
+      "id": "admin_clientes",
+      "title": "Administração de Clientes",
+      "components": [
+        "client_form",
+        "client_list"
+      ],
+      "listActions": ["editar", "deletar"],
+      "emptyState": "Nenhum cliente cadastrado ainda"
+    },
+    {
+      "id": "geracao_conteudo",
+      "title": "Geração de Conteúdo",
+      "components": [
+        "webhook_url_input",
+        "cliente_dropdown",
+        "tipo_arte_selector",
+        "conteudo_textarea",
+        "send_button",
+        "session_actions",
+        "final_result"
+      ]
+    }
+  ],
+  "generationFlow": {
+    "preconditions": [
+      "Cliente selecionado",
+      "Tipo de arte selecionado",
+      "Webhook URL válido",
+      "Links necessários do tipo selecionado configurados no cliente",
+      "Conteúdo obrigatório para ação adicionar"
+    ],
+    "states": [
+      "idle",
+      "sending",
+      "awaiting_next_action",
+      "concluding",
+      "completed",
+      "error"
+    ],
+    "buttons": [
+      "Enviar conteúdo",
+      "Continuar com outro conteúdo",
+      "Concluir criação"
+    ]
+  },
+  "payloadBuilder": {
+    "base": {
+      "cliente": "<client.id>",
+      "tipo_arte": "<card|carrossel>",
+      "acao": "<adicionar|concluir>",
+      "conteudo_bruto": "<texto ou vazio no concluir>",
+      "session_id": "<uuid gerado ou existente>",
+      "clientConfig": {
+        "card": {
+          "link_planilha": "<client.card.sheetLink or empty>",
+          "link_template_canva": "<client.card.canvaTemplateLink or empty>"
+        },
+        "carrossel": {
+          "link_planilha": "<client.carousel.sheetLink or empty>",
+          "link_template_canva": "<client.carousel.canvaTemplateLink or empty>"
+        }
+      }
+    }
+  },
+  "webhook": {
+    "method": "POST",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "expectedResponse": {
+      "required": ["status", "session_id"],
+      "optional": ["acoes", "sheet_link", "canva_url"],
+      "actionsAllowed": [
+        "continuar_com_outro_conteudo",
+        "concluir_criacao"
+      ]
+    },
+    "errorHandling": [
+      "Falha HTTP (status não 2xx)",
+      "JSON inválido",
+      "Campos obrigatórios ausentes",
+      "Falha de rede"
+    ]
+  },
+  "sessionLogic": {
+    "sessionId": {
+      "create": "crypto.randomUUID() no primeiro envio",
+      "persistWhileFlowActive": true,
+      "clearOnNewFlow": true
+    },
+    "continueAction": {
+      "keepClient": true,
+      "keepArtType": true,
+      "keepSessionId": true,
+      "clearContent": true,
+      "sendAction": "adicionar"
+    },
+    "concludeAction": {
+      "keepSessionId": true,
+      "sendAction": "concluir",
+      "showFinalLinks": ["sheet_link", "canva_url"]
+    }
+  },
+  "uiBehaviors": {
+    "disableSendWhen": [
+      "loading",
+      "missingRequiredFields",
+      "missingClientLinksForSelectedType"
+    ],
+    "copyButtons": [
+      {
+        "label": "Copiar link da planilha",
+        "field": "sheet_link"
+      },
+      {
+        "label": "Copiar link do Canva",
+        "field": "canva_url"
+      }
+    ],
+    "feedback": {
+      "successMessages": [
+        "Conteúdo enviado com sucesso",
+        "Sessão concluída"
+      ],
+      "errorMessages": [
+        "Não foi possível chamar o webhook",
+        "Resposta inválida do webhook",
+        "Configure os links obrigatórios para este tipo de arte"
+      ]
+    }
+  },
+  "exampleRequests": {
+    "adicionar": {
+      "cliente": "acme_marketing",
+      "tipo_arte": "carrossel",
+      "acao": "adicionar",
+      "conteudo_bruto": "Slide 1: ... Slide 2: ...",
+      "session_id": "7f9de6d2-8d0d-4a3f-a424-5f8862d72023",
+      "clientConfig": {
+        "card": {
+          "link_planilha": "https://docs.google.com/spreadsheets/d/xxx",
+          "link_template_canva": "https://www.canva.com/design/xxx"
+        },
+        "carrossel": {
+          "link_planilha": "https://docs.google.com/spreadsheets/d/yyy",
+          "link_template_canva": "https://www.canva.com/design/yyy"
+        }
+      }
+    },
+    "concluir": {
+      "cliente": "acme_marketing",
+      "tipo_arte": "carrossel",
+      "acao": "concluir",
+      "conteudo_bruto": "",
+      "session_id": "7f9de6d2-8d0d-4a3f-a424-5f8862d72023",
+      "clientConfig": {
+        "card": {
+          "link_planilha": "https://docs.google.com/spreadsheets/d/xxx",
+          "link_template_canva": "https://www.canva.com/design/xxx"
+        },
+        "carrossel": {
+          "link_planilha": "https://docs.google.com/spreadsheets/d/yyy",
+          "link_template_canva": "https://www.canva.com/design/yyy"
+        }
+      }
+    }
+  },
+  "exampleResponses": {
+    "loop": {
+      "status": "ok",
+      "session_id": "7f9de6d2-8d0d-4a3f-a424-5f8862d72023",
+      "acoes": [
+        "continuar_com_outro_conteudo",
+        "concluir_criacao"
+      ]
+    },
+    "final": {
+      "status": "ok",
+      "session_id": "7f9de6d2-8d0d-4a3f-a424-5f8862d72023",
+      "acoes": [],
+      "sheet_link": "https://docs.google.com/spreadsheets/d/final",
+      "canva_url": "https://www.canva.com/design/final"
+    }
+  }
+}
